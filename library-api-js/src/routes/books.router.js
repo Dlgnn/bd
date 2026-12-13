@@ -3,8 +3,9 @@ import * as c from "../controllers/books.controller.js";
 
 const router = Router();
 
-router.get("/", c.list);
+router.get("/search", c.search);
 router.get("/:id", c.getOne);
+router.get("/", c.list);
 router.post("/", c.create);
 router.patch("/:id", c.update);
 router.delete("/:id", c.remove);
