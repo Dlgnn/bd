@@ -8,11 +8,17 @@ import {
   updateUser,
   removeUser,
 } from "../data/users.js";
+import { badRequest, conflict, notFound } from "../errors.js";
 
-function parseId(rawId: string | string[] | undefined): number | null {
-  if (Array.isArray(rawId)) return null;
+function parseId(rawId: string | string[] | undefined): number {
+  if (Array.isArray(rawId)) {
+    throw badRequest("id must be a number", "id");
+  }
   const id = Number(rawId);
-  return Number.isNaN(id) ? null : id;
+  if (!Number.isInteger(id) || id <= 0) {
+    throw badRequest("id must be a number", "id");
+  }
+  return id;
 }
 
 export function list(req: Request, res: Response) {
@@ -24,15 +30,10 @@ export function list(req: Request, res: Response) {
 
 export function getOne(req: Request, res: Response) {
   const id = parseId(req.params.id);
-  if (id === null) {
-    res.status(400).json({ message: "id must be a number" });
-    return;
-  }
 
   const user = findUserById(id);
   if (!user) {
-    res.status(404).json({ message: "User not found" });
-    return;
+    throw notFound("Хэрэглэгч");
   }
 
   res.status(200).json(stripPassword(user));
@@ -54,13 +55,11 @@ export function create(req: Request, res: Response) {
     typeof password !== "string" ||
     !password.trim()
   ) {
-    res.status(400).json({ message: "name, email, password are required" });
-    return;
+    throw badRequest("name, email, password are required");
   }
 
   if (findUserByEmail(email.trim())) {
-    res.status(409).json({ message: "Email already exists" });
-    return;
+    throw conflict("Email already exists");
   }
 
   const created = addUser({
@@ -75,15 +74,10 @@ export function create(req: Request, res: Response) {
 
 export function update(req: Request, res: Response) {
   const id = parseId(req.params.id);
-  if (id === null) {
-    res.status(400).json({ message: "id must be a number" });
-    return;
-  }
 
   const updated = updateUser(id, req.body ?? {});
   if (!updated) {
-    res.status(404).json({ message: "User not found" });
-    return;
+    throw notFound("Хэрэглэгч");
   }
 
   res.status(200).json(stripPassword(updated));
@@ -91,15 +85,10 @@ export function update(req: Request, res: Response) {
 
 export function remove(req: Request, res: Response) {
   const id = parseId(req.params.id);
-  if (id === null) {
-    res.status(400).json({ message: "id must be a number" });
-    return;
-  }
 
   const deleted = removeUser(id);
   if (!deleted) {
-    res.status(404).json({ message: "User not found" });
-    return;
+    throw notFound("Хэрэглэгч");
   }
 
   res.status(204).send();
