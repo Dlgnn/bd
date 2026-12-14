@@ -5,26 +5,33 @@ export const users = [
   { id: 4, name: "Naraa", email: "naraa@example.com", role: "ADMIN", password: "000" },
 ];
 
+export type User = (typeof users)[number];
+export type SafeUser = Omit<User, "password">;
+export type CreateUserInput = Omit<User, "id" | "role"> & {
+  role?: User["role"];
+};
+
 let nextUserId = 5;
 
-export function stripPassword(user) {
+export function stripPassword(user: User | undefined | null): SafeUser | null {
   if (!user) return null;
   const { password, ...safeUser } = user;
+  void password;
   return safeUser;
 }
 
-export function findUserById(id) {
+export function findUserById(id: number): User | undefined {
   return users.find((user) => user.id === id);
 }
 
-export function findUserByEmail(email) {
+export function findUserByEmail(email: string): User | undefined {
   return users.find(
     (user) => user.email.toLowerCase() === String(email).toLowerCase()
   );
 }
 
-export function addUser(input) {
-  const newUser = {
+export function addUser(input: CreateUserInput): User {
+  const newUser: User = {
     id: nextUserId++,
     role: "USER",
     ...input,
@@ -33,16 +40,20 @@ export function addUser(input) {
   return newUser;
 }
 
-export function updateUser(id, changes) {
+export function updateUser(
+  id: number,
+  changes: Partial<Omit<User, "id">> & { id?: unknown }
+): User | null {
   const user = findUserById(id);
   if (!user) return null;
 
   const { id: _ignoredId, ...safeChanges } = changes;
+  void _ignoredId;
   Object.assign(user, safeChanges);
   return user;
 }
 
-export function removeUser(id) {
+export function removeUser(id: number): boolean {
   const index = users.findIndex((user) => user.id === id);
   if (index === -1) return false;
 
