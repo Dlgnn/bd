@@ -3,6 +3,7 @@ import express from "express";
 import swaggerUi from "swagger-ui-express";
 import YAML from "yaml";
 import fs from "node:fs";
+import authRouter from "./routes/auth.js";
 import booksRouter from "./routes/books.router.js";
 import authorsRouter from "./routes/authors.router.js";
 import { logger } from "./middlewares/logger.js";
@@ -17,6 +18,7 @@ app.use(express.json());
 app.use(logger);
 
 app.use("/docs", swaggerUi.serve, swaggerUi.setup(spec));
+app.use("/auth", authRouter);
 app.use("/books", booksRouter);
 app.use("/authors", authorsRouter);
 
