@@ -1,4 +1,4 @@
-import { prisma } from "../db.js"; 
+import { prisma } from "../db.js";
 
 function parseId(rawId) {
   const id = Number(rawId);
@@ -6,17 +6,21 @@ function parseId(rawId) {
 }
 
 export async function list(req, res) {
-  const { q } = req.query;
+  const { q, authorId } = req.query;
 
   const books = await prisma.book.findMany({
-    where: q
-      ? {
-          title: {
-            contains: String(q),
-            mode: "insensitive",
-          },
-        }
-      : undefined,
+    where: {
+      ...(q
+        ? {
+            title: {
+              contains: String(q),
+              mode: "insensitive",
+            },
+          }
+        : {}),
+      ...(authorId !== undefined ? { authorId: Number(authorId) } : {}),
+    },
+    include: { author: true },
     orderBy: { id: "asc" },
   });
 
@@ -34,6 +38,7 @@ export async function getOne(req, res) {
 
   const book = await prisma.book.findUnique({
     where: { id },
+    include: { author: true },
   });
 
   if (!book) {
@@ -44,23 +49,32 @@ export async function getOne(req, res) {
 }
 
 export async function create(req, res) {
-  const { title, price, isAvailable } = req.body;
+  const { title, price, isAvailable, authorId } = req.body;
 
-  if (!title || typeof price !== "number") {
+  if (!title || typeof price !== "number" || typeof authorId !== "number") {
     return res
       .status(400)
-      .json({ message: "title and numeric price required" });
+      .json({ message: "title, numeric price, and numeric authorId required" });
   }
 
-  const newBook = await prisma.book.create({
-    data: {
-      title,
-      price,
-      ...(isAvailable !== undefined ? { isAvailable } : {}),
-    },
-  });
+  try {
+    const newBook = await prisma.book.create({
+      data: {
+        title,
+        price,
+        authorId,
+        ...(isAvailable !== undefined ? { isAvailable } : {}),
+      },
+      include: { author: true },
+    });
 
-  res.status(201).json(newBook);
+    res.status(201).json(newBook);
+  } catch (err) {
+    if (err.code === "P2003") {
+      return res.status(400).json({ message: "Зохиолч олдсонгүй" });
+    }
+    throw err;
+  }
 }
 
 export async function search(req, res) {
@@ -75,6 +89,7 @@ export async function search(req, res) {
           },
         }
       : undefined,
+    include: { author: true },
     orderBy: { id: "asc" },
   });
 
@@ -90,21 +105,31 @@ export async function update(req, res) {
     return res.status(400).json({ message: "id must be a number" });
   }
 
-  const { title, price, isAvailable } = req.body;
+  const { title, price, isAvailable, authorId } = req.body;
+
+  if (price !== undefined && typeof price !== "number") {
+    return res.status(400).json({ message: "price must be a number" });
+  }
+
   const data = {
     ...(title !== undefined ? { title } : {}),
     ...(price !== undefined ? { price } : {}),
     ...(isAvailable !== undefined ? { isAvailable } : {}),
+    ...(authorId !== undefined ? { authorId } : {}),
   };
 
   try {
     const updated = await prisma.book.update({
       where: { id },
       data,
+      include: { author: true },
     });
 
     res.status(200).json(updated);
-  } catch {
+  } catch (err) {
+    if (err.code === "P2003") {
+      return res.status(400).json({ message: "Зохиолч олдсонгүй" });
+    }
     res.status(404).json({ message: "Book not found" });
   }
 }
