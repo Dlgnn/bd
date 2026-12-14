@@ -5,23 +5,69 @@ function parseId(rawId) {
   return Number.isNaN(id) ? null : id;
 }
 
-export async function list(req, res) {
-  const { q, authorId } = req.query;
+function parseOptionalNumber(rawValue, fieldName) {
+  if (rawValue === undefined || rawValue === "") {
+    return undefined;
+  }
+  const num = Number(rawValue);
+  if (Number.isNaN(num)) {
+    throw { status: 400, message: `${fieldName} тоо байх ёстой` };
+  }
+  return num;
+}
 
+function buildWhere(query) {
+  const where = {};
+
+  const authorId = parseOptionalNumber(query.authorId, "authorId");
+  if (authorId !== undefined) {
+    where.authorId = authorId;
+  }
+
+  if (query.available !== undefined) {
+    where.isAvailable = query.available === "true";
+  }
+
+  if (query.q) {
+    where.title = {
+      contains: String(query.q),
+      mode: "insensitive",
+    };
+  }
+
+  if (query.author) {
+    where.author = {
+      name: {
+        contains: String(query.author),
+        mode: "insensitive",
+      },
+    };
+  }
+
+  const minPrice = parseOptionalNumber(query.minPrice, "minPrice");
+  const maxPrice = parseOptionalNumber(query.maxPrice, "maxPrice");
+  const price = {};
+  if (minPrice !== undefined) price.gte = minPrice;
+  if (maxPrice !== undefined) price.lte = maxPrice;
+  if (Object.keys(price).length > 0) {
+    where.price = price;
+  }
+
+  return where;
+}
+
+function buildOrderBy(query) {
+  const allowed = ["title", "price", "createdAt"];
+  const sort = allowed.includes(query.sort) ? query.sort : "createdAt";
+  const order = query.order === "asc" ? "asc" : "desc";
+  return { [sort]: order };
+}
+
+export async function list(req, res) {
   const books = await prisma.book.findMany({
-    where: {
-      ...(q
-        ? {
-            title: {
-              contains: String(q),
-              mode: "insensitive",
-            },
-          }
-        : {}),
-      ...(authorId !== undefined ? { authorId: Number(authorId) } : {}),
-    },
+    where: buildWhere(req.query),
+    orderBy: buildOrderBy(req.query),
     include: { author: true },
-    orderBy: { id: "asc" },
   });
 
   res.status(200).json({
@@ -78,19 +124,10 @@ export async function create(req, res) {
 }
 
 export async function search(req, res) {
-  const { q } = req.query;
-
   const books = await prisma.book.findMany({
-    where: q
-      ? {
-          title: {
-            contains: String(q),
-            mode: "insensitive",
-          },
-        }
-      : undefined,
+    where: buildWhere(req.query),
+    orderBy: buildOrderBy(req.query),
     include: { author: true },
-    orderBy: { id: "asc" },
   });
 
   res.status(200).json({
