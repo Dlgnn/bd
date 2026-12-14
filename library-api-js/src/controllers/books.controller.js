@@ -16,6 +16,16 @@ function parseOptionalNumber(rawValue, fieldName) {
   return num;
 }
 
+function getPaging(query) {
+  const page = Math.max(1, Number(query.page) || 1);
+  const limit = Math.min(50, Math.max(1, Number(query.limit) || 10));
+  return {
+    page,
+    limit,
+    skip: (page - 1) * limit,
+  };
+}
+
 function buildWhere(query) {
   const where = {};
 
@@ -64,15 +74,26 @@ function buildOrderBy(query) {
 }
 
 export async function list(req, res) {
-  const books = await prisma.book.findMany({
-    where: buildWhere(req.query),
-    orderBy: buildOrderBy(req.query),
-    include: { author: true },
-  });
+  const { page, limit, skip } = getPaging(req.query);
+  const where = buildWhere(req.query);
+  const orderBy = buildOrderBy(req.query);
+
+  const [books, total] = await Promise.all([
+    prisma.book.findMany({
+      where,
+      orderBy,
+      skip,
+      take: limit,
+      include: { author: true },
+    }),
+    prisma.book.count({ where }),
+  ]);
+
+  const pages = Math.ceil(total / limit);
 
   res.status(200).json({
-    count: books.length,
     data: books,
+    meta: { page, limit, total, pages },
   });
 }
 
@@ -124,15 +145,26 @@ export async function create(req, res) {
 }
 
 export async function search(req, res) {
-  const books = await prisma.book.findMany({
-    where: buildWhere(req.query),
-    orderBy: buildOrderBy(req.query),
-    include: { author: true },
-  });
+  const { page, limit, skip } = getPaging(req.query);
+  const where = buildWhere(req.query);
+  const orderBy = buildOrderBy(req.query);
+
+  const [books, total] = await Promise.all([
+    prisma.book.findMany({
+      where,
+      orderBy,
+      skip,
+      take: limit,
+      include: { author: true },
+    }),
+    prisma.book.count({ where }),
+  ]);
+
+  const pages = Math.ceil(total / limit);
 
   res.status(200).json({
-    count: books.length,
     data: books,
+    meta: { page, limit, total, pages },
   });
 }
 
