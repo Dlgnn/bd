@@ -1,24 +1,7 @@
 import { prisma } from "../db.js";
 
-function parseId(rawId) {
-  const id = Number(rawId);
-  return Number.isNaN(id) ? null : id;
-}
-
-function parseOptionalNumber(rawValue, fieldName) {
-  if (rawValue === undefined || rawValue === "") {
-    return undefined;
-  }
-  const num = Number(rawValue);
-  if (Number.isNaN(num)) {
-    throw { status: 400, message: `${fieldName} тоо байх ёстой` };
-  }
-  return num;
-}
-
 function getPaging(query) {
-  const page = Math.max(1, Number(query.page) || 1);
-  const limit = Math.min(50, Math.max(1, Number(query.limit) || 10));
+  const { page, limit } = query;
   return {
     page,
     limit,
@@ -29,18 +12,20 @@ function getPaging(query) {
 function buildWhere(query) {
   const where = {};
 
-  const authorId = parseOptionalNumber(query.authorId, "authorId");
-  if (authorId !== undefined) {
-    where.authorId = authorId;
+  if (query.authorId !== undefined) {
+    where.authorId = query.authorId;
   }
 
   if (query.available !== undefined) {
-    where.isAvailable = query.available === "true";
+    where.isAvailable =
+      typeof query.available === "boolean"
+        ? query.available
+        : query.available === "true";
   }
 
   if (query.q) {
     where.title = {
-      contains: String(query.q),
+      contains: query.q,
       mode: "insensitive",
     };
   }
@@ -48,17 +33,15 @@ function buildWhere(query) {
   if (query.author) {
     where.author = {
       name: {
-        contains: String(query.author),
+        contains: query.author,
         mode: "insensitive",
       },
     };
   }
 
-  const minPrice = parseOptionalNumber(query.minPrice, "minPrice");
-  const maxPrice = parseOptionalNumber(query.maxPrice, "maxPrice");
   const price = {};
-  if (minPrice !== undefined) price.gte = minPrice;
-  if (maxPrice !== undefined) price.lte = maxPrice;
+  if (query.minPrice !== undefined) price.gte = query.minPrice;
+  if (query.maxPrice !== undefined) price.lte = query.maxPrice;
   if (Object.keys(price).length > 0) {
     where.price = price;
   }
@@ -67,16 +50,14 @@ function buildWhere(query) {
 }
 
 function buildOrderBy(query) {
-  const allowed = ["title", "price", "createdAt"];
-  const sort = allowed.includes(query.sort) ? query.sort : "createdAt";
-  const order = query.order === "asc" ? "asc" : "desc";
-  return { [sort]: order };
+  return { [query.sort]: query.order };
 }
 
 export async function list(req, res) {
-  const { page, limit, skip } = getPaging(req.query);
-  const where = buildWhere(req.query);
-  const orderBy = buildOrderBy(req.query);
+  const query = req.valid.query;
+  const { page, limit, skip } = getPaging(query);
+  const where = buildWhere(query);
+  const orderBy = buildOrderBy(query);
 
   const [books, total] = await Promise.all([
     prisma.book.findMany({
@@ -98,10 +79,7 @@ export async function list(req, res) {
 }
 
 export async function getOne(req, res) {
-  const id = parseId(req.params.id);
-  if (id === null) {
-    return res.status(400).json({ message: "id must be a number" });
-  }
+  const { id } = req.valid.params;
 
   const book = await prisma.book.findUnique({
     where: { id },
@@ -116,22 +94,9 @@ export async function getOne(req, res) {
 }
 
 export async function create(req, res) {
-  const { title, price, isAvailable, authorId } = req.body;
-
-  if (!title || typeof price !== "number" || typeof authorId !== "number") {
-    return res
-      .status(400)
-      .json({ message: "title, numeric price, and numeric authorId required" });
-  }
-
   try {
     const newBook = await prisma.book.create({
-      data: {
-        title,
-        price,
-        authorId,
-        ...(isAvailable !== undefined ? { isAvailable } : {}),
-      },
+      data: req.valid.body,
       include: { author: true },
     });
 
@@ -145,52 +110,16 @@ export async function create(req, res) {
 }
 
 export async function search(req, res) {
-  const { page, limit, skip } = getPaging(req.query);
-  const where = buildWhere(req.query);
-  const orderBy = buildOrderBy(req.query);
-
-  const [books, total] = await Promise.all([
-    prisma.book.findMany({
-      where,
-      orderBy,
-      skip,
-      take: limit,
-      include: { author: true },
-    }),
-    prisma.book.count({ where }),
-  ]);
-
-  const pages = Math.ceil(total / limit);
-
-  res.status(200).json({
-    data: books,
-    meta: { page, limit, total, pages },
-  });
+  return list(req, res);
 }
 
 export async function update(req, res) {
-  const id = parseId(req.params.id);
-  if (id === null) {
-    return res.status(400).json({ message: "id must be a number" });
-  }
-
-  const { title, price, isAvailable, authorId } = req.body;
-
-  if (price !== undefined && typeof price !== "number") {
-    return res.status(400).json({ message: "price must be a number" });
-  }
-
-  const data = {
-    ...(title !== undefined ? { title } : {}),
-    ...(price !== undefined ? { price } : {}),
-    ...(isAvailable !== undefined ? { isAvailable } : {}),
-    ...(authorId !== undefined ? { authorId } : {}),
-  };
+  const { id } = req.valid.params;
 
   try {
     const updated = await prisma.book.update({
       where: { id },
-      data,
+      data: req.valid.body,
       include: { author: true },
     });
 
@@ -204,10 +133,7 @@ export async function update(req, res) {
 }
 
 export async function remove(req, res) {
-  const id = parseId(req.params.id);
-  if (id === null) {
-    return res.status(400).json({ message: "id must be a number" });
-  }
+  const { id } = req.valid.params;
 
   try {
     await prisma.book.delete({
