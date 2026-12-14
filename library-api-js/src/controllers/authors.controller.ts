@@ -1,10 +1,16 @@
 import type { Request, Response } from "express";
 import { prisma } from "../db.js";
+import { badRequest, conflict, notFound } from "../errors.js";
 
-function parseId(rawId: string | string[] | undefined): number | null {
-  if (Array.isArray(rawId)) return null;
+function parseId(rawId: string | string[] | undefined): number {
+  if (Array.isArray(rawId)) {
+    throw badRequest("id must be a number", "id");
+  }
   const id = Number(rawId);
-  return Number.isNaN(id) ? null : id;
+  if (!Number.isInteger(id) || id <= 0) {
+    throw badRequest("id must be a number", "id");
+  }
+  return id;
 }
 
 export async function getAuthors(req: Request, res: Response) {
@@ -20,18 +26,13 @@ export async function getAuthors(req: Request, res: Response) {
 
 export async function getAuthor(req: Request, res: Response) {
   const id = parseId(req.params.id);
-  if (id === null) {
-    res.status(400).json({ message: "id must be a number" });
-    return;
-  }
 
   const author = await prisma.author.findUnique({
     where: { id },
   });
 
   if (!author) {
-    res.status(404).json({ message: "Зохиолч олдсонгүй" });
-    return;
+    throw notFound("Зохиолч");
   }
 
   res.status(200).json(author);
@@ -40,9 +41,13 @@ export async function getAuthor(req: Request, res: Response) {
 export async function createAuthor(req: Request, res: Response) {
   const { name, email } = req.body as { name?: unknown; email?: unknown };
 
-  if (typeof name !== "string" || !name.trim() || typeof email !== "string" || !email.trim()) {
-    res.status(400).json({ message: "name and email required" });
-    return;
+  if (
+    typeof name !== "string" ||
+    !name.trim() ||
+    typeof email !== "string" ||
+    !email.trim()
+  ) {
+    throw badRequest("name and email required");
   }
 
   try {
@@ -58,8 +63,7 @@ export async function createAuthor(req: Request, res: Response) {
       "code" in err &&
       err.code === "P2002"
     ) {
-      res.status(409).json({ message: "Email already exists" });
-      return;
+      throw conflict("Email already exists");
     }
     throw err;
   }
@@ -67,10 +71,6 @@ export async function createAuthor(req: Request, res: Response) {
 
 export async function getAuthorBooks(req: Request, res: Response) {
   const authorId = parseId(req.params.id);
-  if (authorId === null) {
-    res.status(400).json({ message: "id must be a number" });
-    return;
-  }
 
   const author = await prisma.author.findUnique({
     where: { id: authorId },
@@ -78,8 +78,7 @@ export async function getAuthorBooks(req: Request, res: Response) {
   });
 
   if (!author) {
-    res.status(404).json({ message: "Зохиолч олдсонгүй" });
-    return;
+    throw notFound("Зохиолч");
   }
 
   res.status(200).json(author.books);
